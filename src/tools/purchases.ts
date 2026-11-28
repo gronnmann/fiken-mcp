@@ -63,46 +63,53 @@ const draftSchema = z.object({
     lines: z.array(draftLine),
 });
 
-const attachmentSchema = z
-    .object({
-        purchaseId: z.number().int(),
-        filename: z
-            .string()
-            .optional()
-            .describe(
-                "Filename for the attachment. Must end with .png, .jpeg, .jpg, .gif, or .pdf",
-            ),
-        filePath: z.string().optional().describe("Local path to the attachment file"),
-        fileBase64: z.string().optional().describe("Base64-encoded attachment file contents"),
-        attachToPayment: z.boolean().optional(),
-        attachToSale: z.boolean().optional(),
-    })
-    .superRefine((value, ctx) => {
-        if (!value.filePath && !value.fileBase64) {
-            ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                message: "Either filePath or fileBase64 is required",
-            });
-        }
-        if (value.filePath && value.fileBase64) {
-            ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                message: "Provide only one of filePath or fileBase64",
-            });
-        }
-        if (value.fileBase64 && !value.filename) {
-            ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                message: "filename is required when using fileBase64",
-            });
-        }
-        if (!value.attachToPayment && !value.attachToSale) {
-            ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                message: "At least one of attachToPayment or attachToSale must be true",
-            });
-        }
-    });
+// Registered as the tool's inputSchema. It must stay a plain object schema: a refined
+// schema (ZodEffects) is advertised to clients as an empty schema, so they cannot see
+// the parameters or their types.
+const attachmentFields = z.object({
+    purchaseId: z.number().int(),
+    filename: z
+        .string()
+        .optional()
+        .describe("Filename for the attachment. Must end with .png, .jpeg, .jpg, .gif, or .pdf"),
+    filePath: z.string().optional().describe("Local path to the attachment file"),
+    fileBase64: z.string().optional().describe("Base64-encoded attachment file contents"),
+    attachToPayment: z
+        .boolean()
+        .optional()
+        .describe("Attach to the payment. One of attachToPayment/attachToSale must be true"),
+    attachToSale: z
+        .boolean()
+        .optional()
+        .describe("Attach to the purchase. One of attachToPayment/attachToSale must be true"),
+});
+
+const attachmentSchema = attachmentFields.superRefine((value, ctx) => {
+    if (!value.filePath && !value.fileBase64) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Either filePath or fileBase64 is required",
+        });
+    }
+    if (value.filePath && value.fileBase64) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Provide only one of filePath or fileBase64",
+        });
+    }
+    if (value.fileBase64 && !value.filename) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "filename is required when using fileBase64",
+        });
+    }
+    if (!value.attachToPayment && !value.attachToSale) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "At least one of attachToPayment or attachToSale must be true",
+        });
+    }
+});
 
 function assertSupportedAttachmentFilename(filename: string) {
     if (!/\.(png|jpe?g|gif|pdf)$/i.test(filename)) {
@@ -239,7 +246,7 @@ export function register(server: McpServer) {
         {
             ...W,
             description: "Creates and adds a new attachment to a purchase",
-            inputSchema: attachmentSchema,
+            inputSchema: attachmentFields,
         },
         async (rawInput) => {
             try {
